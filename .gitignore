@@ -1,0 +1,22 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor and IDE settings
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# Local secrets (this project has none, but never commit them)
+.env
+.env.*
+
+# Dependencies and build output (in case tools are added later)
+node_modules/
+dist/

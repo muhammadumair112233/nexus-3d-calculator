@@ -1,0 +1,2586 @@
+/* ==========================================================================
+   NEXUS 3D Calculator: style.css
+
+   Contents
+     1. Design tokens (CSS variables) and themes
+     2. Base / reset
+     3. Ambient lighting
+     4. The 3D math universe (floating symbols and particles)
+     5. Layout, float and 3D tilt
+     6. Glass surfaces
+     7. Calculator header and controls
+     8. Display
+     9. Keys: the 3D button
+    10. Scientific keypad
+    11. History panel
+    12. Animations and theme transition
+    13. Responsive design
+    14. Reduced motion
+   ========================================================================== */
+
+
+/* ----- 1. Design tokens and themes -----
+   Every colour and size lives here once. The light theme only REDEFINES
+   these variables; no component needs to know which theme is active.
+   That is how real design systems support themes. */
+
+/* Mouse position, -1 to 1 (0 = centre), written by JavaScript.
+   PERFORMANCE: a normal CSS variable is inherited by every element below
+   the one it is set on. Set on <html> 60 times a second, it made the
+   browser recheck the style of ALL ~470 elements on every mouse move
+   (measured: about 28 ms per move, more than a whole 16.7 ms frame).
+   Registered with "inherits: false", JavaScript instead sets it only on
+   the 8 elements that use it, and nothing else is touched. */
+@property --pointer-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --pointer-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+:root {
+  /* Neon accents */
+  --color-purple:      #8b5cf6;
+  --color-purple-soft: #a78bfa;
+  --color-blue:        #3b82f6;
+  --color-cyan:        #38bdf8;
+  --color-danger:      #f472b6;
+
+  /* The same accents as "r, g, b" so we can write rgba(var(--rgb-purple), 0.5) */
+  --rgb-purple: 139, 92, 246;
+  --rgb-blue:   59, 130, 246;
+  --rgb-cyan:   56, 189, 248;
+  --rgb-pink:   244, 114, 182;
+
+  --gradient-neon: linear-gradient(135deg, var(--color-purple) 0%, var(--color-blue) 100%);
+
+  /* Typography */
+  --font-ui:    "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-brand: "Orbitron", var(--font-ui);
+
+  /* Motion */
+  --ease-out:    cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.5, 0.64, 1);
+
+  /* Sizes (clamp = min, preferred, max: grows smoothly with the screen) */
+  --calc-width:  min(100%, 400px);
+  --calc-radius: 34px;
+  --calc-pad:    clamp(16px, 4.5vw, 26px);
+  --key-height:  clamp(50px, 8.2dvh, 70px);
+  --key-gap:     clamp(10px, 2.8vw, 15px);
+  --key-radius:  20px;
+  --science-key-height: calc(var(--key-height) * 0.78);
+
+  /* How far the calculator bobs up and down */
+  --float-distance: -10px;
+
+  /* Mouse position: see the @property rules below this block */
+
+  /* ===== Dark theme (default) ===== */
+  --page-top:      #0e0e17;
+  --page-bottom:   #07070c;
+  --page-glow:     #15122a;
+  --text:          #eef0ff;
+  --text-muted:    #8a8ca8;
+  --vignette:      rgba(0, 0, 0, 0.55);
+  --ambient-alpha: 1;
+  --grid-alpha:    0.2;
+
+  /* Floating math symbols: 5 tones as "r, g, b". Each symbol is given a
+     tone number (1–5) by JavaScript; the THEME decides the colours.
+     Dark: glowing violet, purple, electric blue, cyan and soft white. */
+  --symbol-tone-1: 167, 139, 250;
+  --symbol-tone-2: 139, 92, 246;
+  --symbol-tone-3: 96, 165, 250;
+  --symbol-tone-4: 56, 189, 248;
+  --symbol-tone-5: 224, 231, 255;
+  --symbol-intensity: 1;   /* multiplies every layer's opacity */
+
+  /* Glass */
+  --glass-tint-1:   rgba(42, 30, 82, 0.50);
+  --glass-tint-2:   rgba(14, 14, 26, 0.55);
+  --glass-tint-3:   rgba(16, 32, 70, 0.50);
+  --glass-light:    rgba(255, 255, 255, 0.13);
+  --glass-edge-top: rgba(255, 255, 255, 0.18);
+  --glass-rim:      rgba(255, 255, 255, 0.45);
+  --glass-thick:    rgba(24, 19, 48, 0.9);
+  --glass-shadow:   rgba(0, 0, 0, 0.9);
+
+  /* Keys (shared by every key type) */
+  --key-shadow:       rgba(0, 0, 0, 0.6);
+  --key-contact:      rgba(0, 0, 0, 0.7);
+  --key-bevel-light:  rgba(255, 255, 255, 0.16);
+  --key-bevel-dark:   rgba(0, 0, 0, 0.35);
+  --key-face-shade:   rgba(0, 0, 0, 0.28);
+  --key-label-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+
+  /* Small controls (SCI, theme, clear history) */
+  --control-bg:     rgba(255, 255, 255, 0.05);
+  --control-border: rgba(255, 255, 255, 0.10);
+  --control-text:   #b9bbd6;
+  --control-side:   rgba(0, 0, 0, 0.45);
+
+  /* History entries */
+  --entry-bg:       rgba(255, 255, 255, 0.035);
+  --entry-border:   rgba(255, 255, 255, 0.06);
+  --entry-result:   #ffffff;
+  --menu-bg:        rgba(22, 19, 44, 0.9);
+
+  color-scheme: dark;
+}
+
+/* ===== Light theme: soft lavender daylight, same neon accents ===== */
+:root[data-theme="light"] {
+  --page-top:      #f4f5fc;
+  --page-bottom:   #e1e4f3;
+  --page-glow:     #e7defd;
+  --text:          #1d1a3a;
+  --text-muted:    #5e5b85; /* 5.2:1 on the light glass (was 4.6:1) */
+  --vignette:      rgba(110, 100, 170, 0.16);
+  --ambient-alpha: 0.55;
+  --grid-alpha:    0.14;
+
+  /* Light: deeper, saturated tones. Pale colours that glow on black
+     disappear on a light page, so every tone is dark enough to stand out:
+     vibrant purple, royal blue, lavender, soft indigo and deep violet. */
+  --symbol-tone-1: 124, 58, 237;
+  --symbol-tone-2: 37, 99, 235;
+  --symbol-tone-3: 139, 92, 246;
+  --symbol-tone-4: 79, 70, 229;
+  --symbol-tone-5: 109, 40, 217;
+  --symbol-intensity: 1.3;
+
+  --glass-tint-1:   rgba(255, 255, 255, 0.62);
+  --glass-tint-2:   rgba(246, 244, 255, 0.50);
+  --glass-tint-3:   rgba(228, 236, 255, 0.58);
+  --glass-light:    rgba(255, 255, 255, 0.55);
+  --glass-edge-top: rgba(255, 255, 255, 0.95);
+  --glass-rim:      rgba(255, 255, 255, 0.95);
+  --glass-thick:    rgba(203, 198, 235, 0.95);
+  --glass-shadow:   rgba(70, 60, 150, 0.30);
+
+  --key-shadow:       rgba(76, 64, 150, 0.26);
+  --key-contact:      rgba(76, 64, 150, 0.32);
+  --key-bevel-light:  rgba(255, 255, 255, 0.95);
+  --key-bevel-dark:   rgba(90, 80, 160, 0.16);
+  --key-face-shade:   rgba(90, 80, 160, 0.08);
+  --key-label-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  --control-bg:     rgba(255, 255, 255, 0.6);
+  --control-border: rgba(120, 100, 200, 0.22);
+  --control-text:   #57537e;
+  --control-side:   rgba(120, 110, 180, 0.35);
+
+  --entry-bg:       rgba(255, 255, 255, 0.55);
+  --entry-border:   rgba(120, 100, 200, 0.14);
+  --entry-result:   #1d1a3a;
+  --menu-bg:        rgba(255, 255, 255, 0.92);
+
+  color-scheme: light;
+}
+
+
+/* ----- 2. Base / reset ----- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;   /* fallback for older browsers */
+  min-height: 100dvh;  /* "dynamic" height: correct on mobile with browser bars */
+  font-family: var(--font-ui);
+  color: var(--text);
+  background:
+    radial-gradient(ellipse at 50% 0%, var(--page-glow) 0%, transparent 60%),
+    linear-gradient(180deg, var(--page-top) 0%, var(--page-bottom) 100%);
+  overflow-x: hidden;
+  overscroll-behavior: none; /* no rubber-band bounce on phones */
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* No transitions until the saved theme and mode are applied (see script.js) */
+.is-loading *,
+.is-loading *::before,
+.is-loading *::after {
+  transition: none !important;
+}
+
+
+/* ----- 3. Ambient lighting -----
+   Radial gradients instead of blur filters: they look the same but are
+   much cheaper for the browser to draw and animate. */
+.ambient {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none; /* decoration never blocks clicks */
+  z-index: 0;
+}
+
+/* Darker corners ("vignette") pull the eye to the centre */
+.ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 45%, var(--vignette) 100%);
+}
+
+.ambient__glow {
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: calc(0.6 * var(--ambient-alpha));
+  will-change: transform;
+  /* "translate" is separate from "transform", so this mouse parallax adds
+     to the drift animation below instead of replacing it. */
+  translate: calc(var(--pointer-x) * -16px) calc(var(--pointer-y) * -16px);
+  transition: translate 1.6s var(--ease-out), opacity 0.6s ease;
+}
+
+.ambient__glow--purple {
+  top: -25vmax;
+  left: -20vmax;
+  background: radial-gradient(circle, rgba(var(--rgb-purple), 0.45) 0%, transparent 62%);
+  animation: drift 22s ease-in-out infinite alternate;
+}
+
+.ambient__glow--blue {
+  bottom: -30vmax;
+  right: -22vmax;
+  background: radial-gradient(circle, rgba(var(--rgb-blue), 0.42) 0%, transparent 62%);
+  animation: drift 26s ease-in-out infinite alternate-reverse;
+}
+
+/* A neon grid "floor" seen in perspective */
+.ambient__grid {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: -10%;
+  height: 55%;
+  opacity: calc(var(--grid-alpha) * 5);
+  background-image:
+    linear-gradient(rgba(var(--rgb-purple), 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--rgb-blue), 0.2) 1px, transparent 1px);
+  background-size: 56px 56px;
+  transform: perspective(600px) rotateX(68deg);
+  transform-origin: bottom center;
+  /* Fade the grid out towards the horizon */
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+          mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+}
+
+
+/* ----- 4. The 3D math universe -----
+   How the depth works:
+     - .universe has "perspective": it is the camera.
+     - Three layers (far, mid, near) each push their symbols to a different
+       distance with translateZ (--depth). Far symbols look smaller and drift
+       slower on screen, near ones look bigger: real perspective.
+     - Like a camera focused on the calculator, far AND near symbols are
+       slightly blurred; only the middle layer is sharp ("depth of field").
+     - Each layer moves with the mouse by its own amount (--parallax):
+       near layers move most. That difference is the parallax effect. */
+.universe {
+  position: absolute;
+  inset: 0;
+  perspective: 900px;
+  perspective-origin: 50% 45%;
+}
+
+.universe__layer {
+  --parallax: 10px;
+  --depth: 0px;
+  --layer-opacity: 0.25;
+
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translate3d(
+    calc(var(--pointer-x) * var(--parallax) * -1),
+    calc(var(--pointer-y) * var(--parallax) * -1),
+    0
+  );
+  /* The long transition makes layers "lag" softly behind the mouse */
+  transition: transform 1.4s var(--ease-out);
+}
+
+/* --layer-opacity is the main "intensity" dial of the background */
+.universe__layer--far  { --parallax: 8px;  --depth: -380px; --layer-opacity: 0.38; }
+.universe__layer--mid  { --parallax: 22px; --depth: -120px; --layer-opacity: 0.55; }
+.universe__layer--near { --parallax: 46px; --depth: 110px;  --layer-opacity: 0.42; }
+
+.math-symbol {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  font-family: var(--font-ui);
+  font-size: var(--size);
+  font-weight: 400;
+  line-height: 1;
+  color: rgba(var(--glow), 0.95);
+  text-shadow:
+    0 0 calc(var(--size) * 0.18) rgba(var(--glow), 0.95),
+    0 0 calc(var(--size) * 0.5) rgba(var(--glow), 0.45);
+  /* min(1, ...) because an opacity above 1 means nothing */
+  opacity: min(1, calc(var(--layer-opacity) * var(--symbol-intensity)));
+  transform: translate3d(0, 0, var(--depth));
+  will-change: transform;
+  /* alternate = drift there, then drift back, forever, never a jump */
+  animation: symbol-float var(--duration) ease-in-out var(--delay) infinite alternate;
+  transition: color 0.6s ease, opacity 0.6s ease, text-shadow 0.6s ease;
+}
+
+/* The tone number from JavaScript picks one of the theme's 5 colours.
+   --glow is then used for the text, its glow and the particles. */
+.math-symbol,
+.particle                   { --glow: var(--symbol-tone-1); }
+.universe [data-tone="2"]   { --glow: var(--symbol-tone-2); }
+.universe [data-tone="3"]   { --glow: var(--symbol-tone-3); }
+.universe [data-tone="4"]   { --glow: var(--symbol-tone-4); }
+.universe [data-tone="5"]   { --glow: var(--symbol-tone-5); }
+
+/* Depth of field: out of focus in front of and behind the calculator */
+.universe__layer--far .math-symbol  { filter: blur(1.4px); }
+.universe__layer--near .math-symbol { filter: blur(3px); }
+
+@keyframes symbol-float {
+  from {
+    transform: translate3d(0, 0, var(--depth)) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  to {
+    transform:
+      translate3d(var(--dx), var(--dy), var(--depth))
+      rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(var(--rz));
+  }
+}
+
+/* Particles: tiny lights that drift up and glint only now and then */
+.particle {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: rgb(var(--glow));
+  box-shadow: 0 0 calc(var(--size) * 3) calc(var(--size) * 0.8) rgba(var(--glow), 0.55);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: particle-glint var(--duration) ease-in-out var(--delay) infinite;
+}
+
+@keyframes particle-glint {
+  0%, 30% { opacity: 0; transform: translate3d(0, 0, var(--depth)) scale(0.5); }
+  50%     { opacity: 0.9; }
+  70%     { opacity: 0; }
+  100%    { opacity: 0; transform: translate3d(var(--drift), calc(var(--rise) * -1), var(--depth)) scale(1); }
+}
+
+/* ===== Light theme symbols =====
+   A glow only shows against something darker than itself, so on a light
+   page we build visibility differently, in three text-shadow layers:
+     1. a crisp white rim right around the glyph: a "glowing edge" that
+        lifts it off the background
+     2. a small coloured shadow just below it: depth, like a raised object
+     3. a soft coloured halo: the light-theme version of the neon glow
+   The same tone colours, so each symbol keeps its identity. */
+:root[data-theme="light"] .math-symbol {
+  font-weight: 500;
+  color: rgb(var(--glow));
+  text-shadow:
+    0 0 1px rgba(255, 255, 255, 0.95),
+    0 0 3px rgba(255, 255, 255, 0.7),
+    0 calc(var(--size) * 0.05) calc(var(--size) * 0.12) rgba(var(--glow), 0.35),
+    0 0 calc(var(--size) * 0.35) rgba(var(--glow), 0.30);
+}
+
+/* Less blur in light mode: blur spreads a dark glyph into the light page
+   and washes it out much more than it does on black. */
+:root[data-theme="light"] .universe__layer--far .math-symbol  { filter: blur(0.8px); }
+:root[data-theme="light"] .universe__layer--near .math-symbol { filter: blur(2px); }
+
+:root[data-theme="light"] .particle {
+  box-shadow: 0 0 calc(var(--size) * 2.5) calc(var(--size) * 0.6) rgba(var(--glow), 0.45);
+}
+
+
+/* ----- 5. Layout, float and 3D tilt ----- */
+.stage {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  /* env(safe-area-inset-*) keeps clear of phone notches and home bars */
+  padding:
+    max(clamp(16px, 4.5vh, 56px), env(safe-area-inset-top))
+    max(clamp(16px, 4vw, 48px), env(safe-area-inset-right))
+    max(clamp(16px, 4.5vh, 56px), env(safe-area-inset-bottom))
+    max(clamp(16px, 4vw, 48px), env(safe-area-inset-left));
+  overflow: hidden; /* decorations like the floor shadow never cause scrolling */
+}
+
+/* A soft halo of light behind the calculator, breathing very slowly */
+.stage::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(900px, 160vw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(var(--rgb-purple), 0.30) 0%,
+    rgba(var(--rgb-blue), 0.14) 45%,
+    transparent 100%
+  );
+  opacity: var(--ambient-alpha);
+  animation: breathe 9s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* The calculator and the history panel. One column on small screens;
+   side by side on wide screens (see section 13). */
+.app {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: clamp(48px, 7vh, 72px);
+  width: 100%;
+}
+
+.float {
+  position: relative; /* the floor shadow is positioned against this */
+  width: var(--calc-width);
+  max-width: 100%;
+  /* perspective = how far away the "camera" is. Smaller = stronger 3D.
+     Set here so the calculator (the child) is seen in 3D. */
+  perspective: 1400px;
+  animation: float 7s ease-in-out infinite;
+  transition: width 0.55s var(--ease-out);
+}
+
+.calculator {
+  position: relative;
+  padding: var(--calc-pad);
+  border-radius: var(--calc-radius);
+  transform-style: preserve-3d;
+
+  /* The tilt follows the mouse (--pointer-x / --pointer-y). */
+  transform:
+    rotateX(calc(var(--pointer-y) * -8deg))
+    rotateY(calc(var(--pointer-x) * 10deg));
+  transition: transform 0.6s var(--ease-out);
+}
+
+/* While the mouse moves, follow it closely; the slow transition above
+   is used only to ease back to the centre. */
+.is-pointer-active .calculator {
+  transition-duration: 0.15s;
+}
+
+/* Elliptical shadow on the ground, under the calculator.
+   position: absolute takes it out of the layout, so it never adds height
+   to the page (and never causes a scrollbar). */
+.floor-shadow {
+  position: absolute;
+  left: 8%;
+  width: 84%;
+  bottom: -48px;
+  height: 30px;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 35% 50%, rgba(var(--rgb-purple), 0.5) 0%, transparent 60%),
+    radial-gradient(ellipse at 65% 50%, rgba(var(--rgb-blue), 0.45) 0%, transparent 60%);
+  opacity: var(--ambient-alpha);
+  animation: shadow-breathe 7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+
+/* ----- 6. Glass surfaces -----
+   Used by the calculator AND the history panel (class "glass").
+   Real glass is not just "blurry and see-through". We combine cues:
+     a. backdrop blur + saturation   (::before)  light bends through it
+     b. a faint grain texture        (::before)  frosted surface
+     c. a gradient edge              (::after)   the rim catches light
+     d. thickness                    (::before shadow)  a solid slab
+   The glass sits BEHIND the content (z-index: -1), which keeps
+   backdrop-filter away from the 3D content, where browsers can flatten it. */
+.glass {
+  position: relative;
+}
+
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    /* b. grain: tiny SVG noise, almost invisible but it kills the "plastic" look */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    /* light falling on the top-left of the glass */
+    linear-gradient(155deg, var(--glass-light) 0%, transparent 45%),
+    /* tinted glass: purple top-left, blue bottom-right */
+    linear-gradient(135deg, var(--glass-tint-1) 0%, var(--glass-tint-2) 50%, var(--glass-tint-3) 100%);
+
+  /* a. the blur. saturate() makes the colours behind it richer, like real glass */
+  -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.05);
+          backdrop-filter: blur(24px) saturate(170%) brightness(1.05);
+
+  box-shadow:
+    inset 0 1px 0 var(--glass-edge-top),               /* top edge highlight */
+    inset 0 0 40px rgba(var(--rgb-purple), 0.07),      /* light trapped inside */
+    0 10px 0 -3px var(--glass-thick),                  /* d. the slab's thickness */
+    0 44px 90px -24px var(--glass-shadow),             /* deep drop shadow */
+    -26px 0 70px -34px rgba(var(--rgb-purple), 0.75),  /* purple rim light, left */
+    26px 0 70px -34px rgba(var(--rgb-blue), 0.75);     /* blue rim light, right */
+  transition: background 0.6s ease, box-shadow 0.6s ease;
+}
+
+/* c. A 1px border with a GRADIENT. CSS borders cannot do that with round
+   corners, so: paint a gradient on the whole element, then cut out the
+   middle with a mask, leaving only a 1px frame. */
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;              /* = border thickness */
+  border-radius: inherit;
+  background: linear-gradient(
+    150deg,
+    var(--glass-rim) 0%,
+    rgba(var(--rgb-purple), 0.55) 22%,
+    rgba(255, 255, 255, 0.05) 50%,
+    rgba(var(--rgb-blue), 0.55) 82%,
+    rgba(var(--rgb-cyan), 0.5) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* The calculator's moving reflection. It slides opposite to the tilt,
+   like a light on real glass when you turn it in your hand. */
+.calculator__glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateZ(1px);
+}
+
+.calculator__glare::before {
+  /* JavaScript sets these on .calculator__glare; a pseudo-element must
+     ask for them explicitly, because they no longer inherit by default */
+  --pointer-x: inherit;
+  --pointer-y: inherit;
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.03) 45%,
+    transparent 100%
+  );
+  translate:
+    calc(-18% - var(--pointer-x) * 22%)
+    calc(-26% - var(--pointer-y) * 18%);
+  transition: translate 0.6s var(--ease-out);
+}
+
+.is-pointer-active .calculator__glare::before {
+  transition-duration: 0.15s;
+}
+
+/* A thin neon line along the top edge */
+.calculator__glare::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-purple-soft), var(--color-cyan), transparent);
+  box-shadow: 0 0 12px 1px rgba(var(--rgb-purple), 0.6);
+}
+
+
+/* ----- 7. Calculator header and controls ----- */
+.calculator__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 0 2px 0 4px;
+  transform: translateZ(14px);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand__mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--gradient-neon);
+  box-shadow: 0 0 12px rgba(var(--rgb-purple), 0.8);
+  transform: rotate(45deg);
+}
+
+.brand__name {
+  font-family: var(--font-brand);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: 0.32em;
+}
+
+.brand__badge {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--rgb-purple), 0.5);
+  font-family: var(--font-brand);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--color-purple-soft);
+  background: rgba(var(--rgb-purple), 0.1);
+}
+
+:root[data-theme="light"] .brand__badge {
+  color: #6d3fe0;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Small pill buttons, raised like mini keys */
+.control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--control-bg);
+  color: var(--control-text);
+  font-family: var(--font-brand);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 3px 0 var(--control-side),
+    0 6px 14px -6px rgba(0, 0, 0, 0.5);
+  transition:
+    transform 0.3s var(--ease-spring),
+    box-shadow 0.3s ease,
+    color 0.3s ease,
+    border-color 0.3s ease,
+    background 0.3s ease;
+}
+
+.control--icon {
+  width: 30px;
+  padding: 0;
+}
+
+@media (hover: hover) {
+  .control:hover {
+    transform: translateY(-1px);
+    border-color: rgba(var(--rgb-purple), 0.55);
+    color: var(--text);
+  }
+}
+
+.control:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 0 var(--control-side);
+  transition-duration: 0.06s;
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 3px;
+}
+
+/* The little LED on the SCI button */
+.control__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+  transition: background 0.3s ease, box-shadow 0.3s ease, opacity 0.3s ease;
+}
+
+.control--mode[aria-pressed="true"] {
+  color: #fff;
+  border-color: rgba(196, 181, 253, 0.65);
+  background: linear-gradient(135deg, rgba(var(--rgb-purple), 0.6), rgba(var(--rgb-blue), 0.5));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 3px 0 rgba(42, 29, 115, 0.9),
+    0 0 20px -4px rgba(var(--rgb-purple), 0.9);
+}
+
+.control--mode[aria-pressed="true"] .control__dot {
+  background: var(--color-cyan);
+  box-shadow: 0 0 8px var(--color-cyan);
+  opacity: 1;
+}
+
+/* The theme button shows where it will take you: sun in dark, moon in light */
+.icon--moon,
+:root[data-theme="light"] .icon--sun {
+  display: none;
+}
+
+:root[data-theme="light"] .icon--moon {
+  display: block;
+}
+
+
+/* ----- 8. Display -----
+   It stays a dark screen in BOTH themes, like the glass screen of a
+   real device: that keeps the neon digits readable and glowing. */
+.display {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 4px;
+  min-height: clamp(122px, 19dvh, 156px);
+  margin-bottom: 22px;
+  padding: 44px 20px 16px;
+  border-radius: 24px;
+  overflow: hidden;
+  /* The display gets shorter in scientific mode on phones: glide, don't jump */
+  transition: min-height 0.5s var(--ease-out), padding 0.5s var(--ease-out), margin 0.5s var(--ease-out);
+  color: #eef0ff;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(var(--rgb-blue), 0.16) 0%, transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, rgba(var(--rgb-purple), 0.12) 0%, transparent 60%),
+    linear-gradient(180deg, #05050a 0%, #0b0b14 100%);
+  border: 1px solid rgba(var(--rgb-purple), 0.24);
+  box-shadow:
+    inset 0 6px 18px rgba(0, 0, 0, 0.75),             /* sunk into the body */
+    inset 0 0 30px rgba(var(--rgb-purple), 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.06),                /* lit lower lip of the bezel */
+    0 0 24px -6px rgba(99, 102, 241, 0.5);            /* glow around screen */
+
+  /* Sits in front of the glass, but less far than the keys */
+  transform: translateZ(22px);
+  transition: min-height 0.5s var(--ease-out);
+}
+
+/* Subtle reflection across the glass of the screen */
+.display::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.06) 0%, transparent 38%);
+  pointer-events: none;
+}
+
+/* A thin neon light bar along the bottom of the screen. It flares up
+   when a result appears (.is-flashing, added by JavaScript). */
+.display::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--color-purple-soft), var(--color-cyan), transparent);
+  box-shadow: 0 0 10px 1px rgba(var(--rgb-purple), 0.7);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.display.is-flashing::after {
+  animation: bar-flash 0.9s ease-out;
+}
+
+/* Keep the text ABOVE the reflection layer. A positioned element like
+   ::before is painted over normal elements unless we lift them too. */
+.display__expression,
+.display__value {
+  position: relative;
+  z-index: 1;
+}
+
+.display__expression {
+  min-height: 1.4em;
+  max-width: 100%;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #8f91b3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;          /* if too long, cut the START, keep the end visible */
+  unicode-bidi: plaintext;
+}
+
+.display__value {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(38px, 11vw, 52px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums; /* every digit the same width: no jumping */
+  white-space: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  color: #fff;
+  text-shadow:
+    0 0 10px rgba(167, 139, 250, 0.55),
+    0 0 28px rgba(var(--rgb-blue), 0.35);
+  transition: font-size 0.15s ease;
+}
+
+.display__value::-webkit-scrollbar {
+  display: none;
+}
+
+/* Smaller text for long numbers: set by JavaScript with data-size */
+.display__value[data-size="md"] { font-size: clamp(30px, 8.5vw, 40px); }
+.display__value[data-size="sm"] { font-size: clamp(24px, 6.5vw, 30px); }
+.display__value[data-size="xs"] { font-size: clamp(19px, 5vw, 23px); }
+
+/* Errors: at most 2 lines, in a size where 2 lines are never taller than
+   one line of digits. So an error never makes the display grow and push
+   the keys down (it did: up to +51px before). */
+.display__value.is-error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: clamp(15px, 4.2vw, 20px);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  color: var(--color-danger);
+  text-shadow: 0 0 14px rgba(var(--rgb-pink), 0.55);
+  white-space: normal;
+  text-align: right;
+}
+
+/* Copy button, top-left of the screen */
+.copy-button {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #8f91b3;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: color 0.25s ease, border-color 0.25s ease, background 0.25s ease, opacity 0.25s ease;
+}
+
+.copy-button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) {
+  .copy-button:hover:not(:disabled) {
+    color: #fff;
+    border-color: rgba(var(--rgb-purple), 0.55);
+    background: rgba(var(--rgb-purple), 0.16);
+  }
+}
+
+.copy-button.is-copied {
+  color: #7dd3fc;
+  border-color: rgba(var(--rgb-cyan), 0.6);
+  background: rgba(var(--rgb-cyan), 0.12);
+}
+
+.copy-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.copy-button:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+/* DEG / RAD switch, top-right of the screen. Both units are always
+   written; the one in use is lit, so the mode is readable at a glance.
+   It only appears in scientific mode (the only place trig keys exist). */
+.angle-toggle {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  /* hidden outside scientific mode; visibility also removes it from Tab */
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.3s ease, transform 0.4s var(--ease-out), visibility 0s linear 0.4s, border-color 0.25s ease;
+}
+
+.app.is-scientific .angle-toggle {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.35s ease 0.1s, transform 0.4s var(--ease-out), visibility 0s, border-color 0.25s ease;
+}
+
+.angle-toggle__unit {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  color: #8f91b3; /* was #6f7196: 4.3:1, below the 4.5:1 small text needs */
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  transition: color 0.25s ease, background 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* The unit in use: a lit neon capsule */
+.angle-toggle[data-angle="deg"] [data-unit="deg"],
+.angle-toggle[data-angle="rad"] [data-unit="rad"] {
+  color: #fff;
+  background: linear-gradient(135deg, rgba(var(--rgb-purple), 0.85), rgba(var(--rgb-cyan), 0.7));
+  box-shadow: 0 0 12px -2px rgba(var(--rgb-purple), 0.9);
+}
+
+@media (hover: hover) {
+  .angle-toggle:hover {
+    border-color: rgba(var(--rgb-purple), 0.55);
+  }
+}
+
+.angle-toggle:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+
+/* ----- 9. Keys: the 3D button ----- */
+
+/* Both keypads live in .keys, which floats closest to the viewer:
+   the strongest parallax when the calculator tilts. */
+.keys {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Scientific row closed (0fr) until scientific mode opens it */
+  grid-template-rows: 0fr auto;
+  row-gap: 0px;
+  transform: translateZ(36px);
+  transform-style: preserve-3d;
+  transition:
+    grid-template-rows 0.55s var(--ease-out),
+    grid-template-columns 0.55s var(--ease-out),
+    row-gap 0.55s var(--ease-out),
+    column-gap 0.55s var(--ease-out);
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--key-gap);
+  transform-style: preserve-3d;
+}
+
+/* ===== Anatomy of a 3D key =====
+
+        ┌──────────────┐  ← bevel: bright 1px top edge (inset shadow)
+        │  ::before    │  ← glossy sheen on the upper half of the face
+        │     7        │  ← face: gradient, lit from above
+        │  ::after     │  ← light flash where your finger presses
+        └──────────────┘  ← bevel: darker bottom edge (inset shadow)
+        ████████████████  ← SIDE: 3 stacked solid shadows, light→dark
+          ░░░░░░░░░░░░    ← contact shadow (sharp, right under the key)
+       ░░░░░░░░░░░░░░░░░░ ← cast shadow (soft, grows as the key rises)
+
+   ONE variable drives every state: --lift (how high the face is).
+     resting  --lift:  0px
+     hover    --lift:  3px   face rises, side grows, shadow softens
+     pressed  --lift: -5px   face sinks, side shrinks to 2px
+
+   The side is (--depth + --lift) tall, so the BOTTOM of the key never
+   moves: only the face goes up and down, exactly like a real button.
+   On hover, translateZ also moves the key toward the camera, so with the
+   parent's perspective a raised key really is a little bigger. */
+.key {
+  /* Colours: each key type (and the light theme) overrides only these */
+  --face-top:    #31314a;
+  --face-bottom: #1b1b29;
+  --side-top:    #1a1a27;
+  --side-bottom: #08080d;
+  --label:       var(--text);
+  --accent:      var(--rgb-purple); /* colour of hover light and press flash */
+
+  /* Geometry */
+  --depth: 7px;
+  --lift:  0px;
+  --side:  calc(var(--depth) + var(--lift));
+  --glow:  0 0 0 transparent;
+
+  position: relative;
+  isolation: isolate; /* lets ::before/::after sit between face and label */
+  height: var(--key-height);
+  min-width: 0;
+  border: 0;
+  border-radius: var(--key-radius);
+  color: var(--label);
+  font-size: clamp(20px, 5.4vw, 25px);
+  font-weight: 500;
+  text-shadow: var(--key-label-shadow);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;        /* no long-press menu on iPhone */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;         /* no double-tap zoom delay on phones */
+
+  /* The face */
+  background:
+    radial-gradient(130% 100% at 50% 120%, var(--key-face-shade) 0%, transparent 55%),
+    linear-gradient(180deg, var(--face-top) 0%, var(--face-bottom) 100%);
+
+  box-shadow:
+    /* bevel */
+    inset 0 1px 0 var(--key-bevel-light),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.045),
+    inset 0 -2px 2px var(--key-bevel-dark),
+    /* side: three layers, lighter near the face, darker near the bottom */
+    0 calc(var(--side) * 0.35) 0 var(--side-top),
+    0 calc(var(--side) * 0.7)  0 color-mix(in srgb, var(--side-top), var(--side-bottom)),
+    0 var(--side)              0 var(--side-bottom),
+    /* contact shadow */
+    0 calc(var(--side) + 1px) 2px var(--key-contact),
+    /* cast shadow: further and softer the higher the key is */
+    0 calc(var(--side) + 6px + var(--lift)) max(4px, calc(14px + var(--lift) * 3)) -2px var(--key-shadow),
+    /* coloured light (hover, active operator, equals) */
+    var(--glow);
+
+  /* translateZ uses max(1px, ...): a key may rise toward the camera, but it
+     must never sink BEHIND the keypad's own 3D plane. If it did, the
+     (invisible) keypad would be "in front" and catch the mouse instead of
+     the key. The press is shown by the face dropping and the side
+     shrinking instead. */
+  transform:
+    translateY(calc(var(--lift) * -1))
+    translateZ(max(1px, calc(var(--lift) * 4)));
+
+  /* Releasing a key "springs" back (the 1.5 overshoots a little).
+     Height glides too: on phones the keys get shorter in scientific mode
+     to make room, and without this they would jump to the new size. */
+  transition:
+    transform 0.32s var(--ease-spring),
+    box-shadow 0.32s var(--ease-spring),
+    color 0.2s ease,
+    height 0.5s var(--ease-out);
+}
+
+/* Glossy sheen: brightest at the top of the face, gone by the middle */
+.key::before {
+  content: "";
+  position: absolute;
+  inset: 1px 1px 45% 1px;
+  z-index: -1;
+  border-radius: calc(var(--key-radius) - 1px) calc(var(--key-radius) - 1px) 40% 40% / calc(var(--key-radius) - 1px) calc(var(--key-radius) - 1px) 18px 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.8;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+/* Light flash. JavaScript sets --press-x / --press-y to where you pressed,
+   so the light starts under your finger. */
+.key::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at var(--press-x, 50%) var(--press-y, 50%),
+    rgba(var(--accent), 0.55) 0%,
+    rgba(var(--accent), 0.16) 38%,
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+/* Hover only on devices that really hover (not phones), else the style
+   would "stick" after a tap. */
+@media (hover: hover) {
+  .key:hover {
+    --lift: 3px;
+    --glow:
+      inset 0 0 0 1px rgba(var(--accent), 0.45),
+      0 0 22px -4px rgba(var(--accent), 0.55);
+  }
+
+  .key:hover::before {
+    opacity: 1;
+  }
+}
+
+/* Pressed: :active for mouse, .is-pressed is added by JS for touch screens
+   and keyboard presses. Going DOWN is fast (60 ms, no bounce): a real key
+   gives way at once. */
+.key:active,
+.key.is-pressed {
+  --lift: -5px;
+  --glow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.45),            /* face now in shadow */
+    0 0 16px -4px rgba(var(--accent), 0.6);
+  transition-duration: 0.06s;
+  transition-timing-function: ease-out;
+}
+
+.key:active::before,
+.key.is-pressed::before {
+  opacity: 0.35;
+}
+
+.key:active::after,
+.key.is-pressed::after {
+  opacity: 1;
+  transition-duration: 0.06s;
+}
+
+.key:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 4px;
+}
+
+/* ----- Key types: only the variables change ----- */
+.key--function {
+  --face-top:    #2a3152;
+  --face-bottom: #181c31;
+  --side-top:    #141a2e;
+  --side-bottom: #070a14;
+  --label:       var(--color-cyan);
+  --accent:      var(--rgb-cyan);
+  font-size: clamp(16px, 4.4vw, 19px);
+  font-weight: 600;
+}
+
+.key--clear {
+  --face-top:    #43254f;
+  --face-bottom: #25142e;
+  --side-top:    #22102a;
+  --side-bottom: #0d0611;
+  --label:       var(--color-danger);
+  --accent:      var(--rgb-pink);
+  font-size: clamp(16px, 4.4vw, 19px);
+  font-weight: 700;
+}
+
+.key--operator {
+  --face-top:    #3d2d70;
+  --face-bottom: #211a43;
+  --side-top:    #1d1540;
+  --side-bottom: #0a0719;
+  --label:       var(--color-purple-soft);
+  font-size: clamp(24px, 6.4vw, 29px);
+}
+
+.key--science {
+  --face-top:    #2d2950;
+  --face-bottom: #1a1832;
+  --side-top:    #16132c;
+  --side-bottom: #080714;
+  --label:       #c4b5fd;
+  font-size: clamp(15px, 4.2vw, 18px);
+  font-weight: 500;
+}
+
+/* Trig keys: a cooler blue label groups them by colour, and a smaller
+   size lets "sin⁻¹" fit on narrow phone keys */
+.key--trig {
+  --label: #93c5fd;
+  font-size: clamp(13px, 3.6vw, 16px);
+  letter-spacing: -0.01em;
+}
+
+/* Highlight the operator you just chose, like a real calculator */
+.key.is-active {
+  --label: #fff;
+  --glow:
+    inset 0 0 0 1px rgba(196, 181, 253, 0.7),
+    0 0 24px -2px rgba(var(--rgb-purple), 0.85);
+}
+
+.key--equals {
+  --side-top:    #4b37b8;
+  --side-bottom: #1d1560;
+  --label:       #fff;
+  --accent:      255, 255, 255;
+  --glow: 0 12px 30px -6px rgba(99, 102, 241, 0.8);
+  font-size: clamp(26px, 6.8vw, 31px);
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(30, 20, 90, 0.6);
+  /* A diagonal neon gradient instead of the usual top-to-bottom face */
+  background:
+    radial-gradient(130% 100% at 50% 120%, rgba(20, 10, 70, 0.35) 0%, transparent 55%),
+    linear-gradient(135deg, #a17cff 0%, #6d6af8 45%, #3b82f6 80%, #38bdf8 100%);
+}
+
+.key--equals::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 100%);
+}
+
+@media (hover: hover) {
+  .key--equals:hover {
+    --glow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+      0 14px 38px -4px rgba(99, 102, 241, 1);
+  }
+}
+
+/* ----- Light theme keys: porcelain white with lavender sides ----- */
+:root[data-theme="light"] .key {
+  --face-top:    #ffffff;
+  --face-bottom: #ebedf7;
+  --side-top:    #d6d9ea;
+  --side-bottom: #b3b7d0;
+  --label:       #24213f;
+}
+
+:root[data-theme="light"] .key--function {
+  --face-top:    #f2f7ff;
+  --face-bottom: #dce7fb;
+  --side-top:    #c3d2ef;
+  --side-bottom: #9bb0d8;
+  --label:       #0a78bd;
+}
+
+:root[data-theme="light"] .key--clear {
+  --face-top:    #fff2f8;
+  --face-bottom: #f9deeb;
+  --side-top:    #edc4d8;
+  --side-bottom: #d09cb7;
+  --label:       #cf2f7c;
+}
+
+:root[data-theme="light"] .key--operator {
+  --face-top:    #f3eeff;
+  --face-bottom: #e0d6fc;
+  --side-top:    #cdc0f1;
+  --side-bottom: #a897dd;
+  --label:       #6d3fe0;
+}
+
+:root[data-theme="light"] .key--science {
+  --face-top:    #f8f6ff;
+  --face-bottom: #e8e4fa;
+  --side-top:    #d3cdee;
+  --side-bottom: #b0a8d6;
+  --label:       #5b3fc4;
+}
+
+:root[data-theme="light"] .key--trig {
+  --label: #2563eb;
+}
+
+:root[data-theme="light"] .key--equals {
+  --side-top:    #5b47c9;
+  --side-bottom: #3a2c9a;
+  --label:       #fff;
+}
+
+
+/* ----- 10. Scientific keypad -----
+   Opening and closing uses the "0fr to 1fr" trick: the row (or column)
+   that holds the keypad animates from 0fr (no space) to 1fr (its natural
+   size). That animates to the CONTENT's size, which plain height cannot. */
+.scientific {
+  min-width: 0;
+  min-height: 0;
+  /* clip, not hidden: "hidden" would flatten the keys' 3D;
+     the margin leaves room for the keys' sides and glow */
+  overflow: clip;
+  overflow-clip-margin: 14px;
+  /* Keep the 3D space going down to the keys (like .keypad does). Without
+     this the keys are flattened INTO this box, and the browser decides the
+     box, not the key, is under the mouse: clicks would miss the keys. */
+  transform-style: preserve-3d;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-10px) scale(0.98);
+  transition:
+    opacity 0.35s ease,
+    transform 0.55s var(--ease-out),
+    visibility 0s linear 0.55s; /* hide only after closing has finished */
+}
+
+.app.is-scientific .scientific {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 0.45s ease 0.1s,
+    transform 0.55s var(--ease-out),
+    visibility 0s;
+}
+
+.scientific__inner {
+  display: grid;
+  transform-style: preserve-3d;
+  grid-template-columns: repeat(5, 1fr);
+  gap: calc(var(--key-gap) * 0.8);
+  padding-bottom: 8px; /* room for the keys' 3D sides */
+}
+
+.scientific .key {
+  height: var(--science-key-height);
+  --depth: 5px;
+  border-radius: calc(var(--key-radius) * 0.8);
+}
+
+.app.is-scientific .keys {
+  grid-template-rows: 1fr auto;
+  row-gap: calc(var(--key-gap) * 0.6);
+}
+
+/* Less screen height for the display when the extra keys are open */
+.app.is-scientific .display {
+  min-height: clamp(100px, 15dvh, 140px);
+}
+
+
+/* ----- 11. History panel ----- */
+.history {
+  isolation: isolate; /* keeps the glass layers (z-index: -1) inside the panel */
+  display: flex;
+  flex-direction: column;
+  width: var(--calc-width);
+  max-width: 100%;
+  padding: 20px 18px 18px;
+  border-radius: 28px;
+  /* A gentle parallax, less than the calculator's tilt */
+  translate: calc(var(--pointer-x) * -6px) calc(var(--pointer-y) * -6px);
+  transition: translate 1s var(--ease-out);
+}
+
+.history__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+.history__title {
+  font-family: var(--font-brand);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.history__count {
+  min-width: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(var(--rgb-purple), 0.16);
+  border: 1px solid rgba(var(--rgb-purple), 0.35);
+  color: var(--color-purple-soft);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="light"] .history__count {
+  color: #6d3fe0;
+}
+
+/* --- Header buttons: export and clear all (round icon buttons, so the
+       header fits even a 320px phone) --- */
+.history__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.history__export {
+  position: relative; /* the menu opens below this button */
+}
+
+.history__action {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--control-border);
+  border-radius: 50%;
+  background: var(--control-bg);
+  color: var(--control-text);
+  cursor: pointer;
+  transition:
+    color 0.25s ease, border-color 0.25s ease, background 0.25s ease,
+    box-shadow 0.25s ease, transform 0.3s var(--ease-spring), opacity 0.25s ease;
+}
+
+.history__action .icon {
+  width: 16px;
+  height: 16px;
+}
+
+@media (hover: hover) {
+  .history__action:hover:not(:disabled) {
+    transform: translateY(-1px);
+    color: var(--color-cyan);
+    border-color: rgba(var(--rgb-cyan), 0.5);
+    background: rgba(var(--rgb-cyan), 0.1);
+    box-shadow: 0 6px 16px -8px rgba(var(--rgb-cyan), 0.8);
+  }
+
+  .history__action--danger:hover:not(:disabled) {
+    color: var(--color-danger);
+    border-color: rgba(var(--rgb-pink), 0.5);
+    background: rgba(var(--rgb-pink), 0.1);
+    box-shadow: 0 6px 16px -8px rgba(var(--rgb-pink), 0.8);
+  }
+}
+
+/* While its menu or confirmation is open, the button stays lit */
+.history__action[aria-expanded="true"] {
+  color: var(--color-purple-soft);
+  border-color: rgba(var(--rgb-purple), 0.6);
+  background: rgba(var(--rgb-purple), 0.16);
+}
+
+.history__action--danger[aria-expanded="true"] {
+  color: var(--color-danger);
+  border-color: rgba(var(--rgb-pink), 0.6);
+  background: rgba(var(--rgb-pink), 0.12);
+}
+
+.history__action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* --- Export menu: a small glass card under the button --- */
+.history__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 5;
+  width: 232px;
+  padding: 8px;
+  border: 1px solid rgba(var(--rgb-purple), 0.35);
+  border-radius: 16px;
+  background: var(--menu-bg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+          backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+  transform-origin: top right;
+  animation: menu-in 0.22s var(--ease-out);
+}
+
+.history__menu-title {
+  padding: 4px 8px 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.history__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.history__menu-item small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.history__menu-item:hover,
+.history__menu-item:focus-visible {
+  background: rgba(var(--rgb-purple), 0.14);
+  outline: none;
+}
+
+.history__menu-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(var(--rgb-purple), 0.9), rgba(var(--rgb-purple), 0.55));
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  box-shadow: 0 4px 12px -4px rgba(var(--rgb-purple), 0.8);
+}
+
+.history__menu-badge--pink {
+  background: linear-gradient(135deg, #ec4899, #9d4edd);
+  box-shadow: 0 4px 12px -4px rgba(var(--rgb-pink), 0.8);
+}
+
+.history__menu-badge--blue {
+  background: linear-gradient(135deg, rgba(var(--rgb-cyan), 0.9), rgba(59, 130, 246, 0.7));
+  box-shadow: 0 4px 12px -4px rgba(var(--rgb-cyan), 0.8);
+}
+
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* --- Clear-all confirmation --- */
+.history__confirm {
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1px solid rgba(var(--rgb-pink), 0.4);
+  border-radius: 16px;
+  background: rgba(var(--rgb-pink), 0.08);
+  text-align: center;
+  animation: menu-in 0.25s var(--ease-out);
+}
+
+.history__confirm-text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.history__confirm-note {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.history__confirm-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Small pill buttons: Cancel, Delete all, Clear search */
+.history__button {
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease, transform 0.3s var(--ease-spring);
+}
+
+@media (hover: hover) {
+  .history__button:hover {
+    transform: translateY(-1px);
+    border-color: rgba(var(--rgb-purple), 0.55);
+    background: rgba(var(--rgb-purple), 0.14);
+  }
+}
+
+.history__button--danger {
+  border-color: transparent;
+  background: linear-gradient(135deg, #ec4899, #be185d);
+  color: #fff;
+  box-shadow: 0 6px 18px -6px rgba(var(--rgb-pink), 0.9);
+}
+
+@media (hover: hover) {
+  .history__button--danger:hover {
+    border-color: transparent;
+    background: linear-gradient(135deg, #f472b6, #db2777);
+    box-shadow: 0 8px 22px -6px rgba(var(--rgb-pink), 1);
+  }
+}
+
+.history__action:focus-visible,
+.history__button:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+/* --- Search box --- */
+.history__search {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.history__search .icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: color 0.25s ease;
+}
+
+.history__search-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--entry-border);
+  border-radius: 12px;
+  background: var(--entry-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, background 0.25s ease;
+}
+
+.history__search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1; /* full colour keeps the hint readable in the light theme */
+}
+
+.history__search-input:focus {
+  outline: none;
+  border-color: rgba(var(--rgb-purple), 0.6);
+  box-shadow: 0 0 0 3px rgba(var(--rgb-purple), 0.18), 0 0 18px -6px rgba(var(--rgb-cyan), 0.6);
+}
+
+.history__search:focus-within .icon {
+  color: var(--color-purple-soft);
+}
+
+/* --- Empty states --- */
+.history__empty {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  flex: 1;
+  padding: 30px 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* A glowing orb with two slowly turning rings around a clock */
+.history__empty-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.18), transparent 45%),
+    radial-gradient(circle, rgba(var(--rgb-purple), 0.32), rgba(var(--rgb-cyan), 0.1) 70%);
+  box-shadow:
+    0 0 40px -6px rgba(var(--rgb-purple), 0.6),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.history__empty-art .icon {
+  width: 34px;
+  height: 34px;
+  stroke-width: 1.4;
+  color: #fff;
+  filter: drop-shadow(0 0 8px rgba(var(--rgb-purple), 0.9));
+}
+
+.history__empty-ring {
+  position: absolute;
+  inset: -8px;
+  border: 1px dashed rgba(var(--rgb-purple), 0.45);
+  border-radius: 50%;
+  animation: ring-turn 18s linear infinite;
+}
+
+.history__empty-ring--outer {
+  inset: -18px;
+  border-style: solid;
+  border-color: rgba(var(--rgb-cyan), 0.25) transparent rgba(var(--rgb-cyan), 0.25) transparent;
+  animation-duration: 26s;
+  animation-direction: reverse;
+}
+
+@keyframes ring-turn {
+  to { transform: rotate(360deg); }
+}
+
+.history__empty-title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.history__empty-text {
+  max-width: 240px;
+  line-height: 1.5;
+}
+
+.history__empty kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid rgba(var(--rgb-purple), 0.45);
+  border-radius: 6px;
+  background: rgba(var(--rgb-purple), 0.14);
+  color: var(--color-purple-soft);
+  font: 600 12px var(--font-ui);
+}
+
+.history__empty--search .history__button {
+  margin-top: 10px;
+}
+
+:root[data-theme="light"] .history__empty-art .icon {
+  color: #6d3fe0;
+  filter: none;
+}
+
+:root[data-theme="light"] .history__empty kbd {
+  color: #6d3fe0;
+}
+
+.history__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  margin: 0 -6px;
+  padding: 4px 6px 12px;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--rgb-purple), 0.45) transparent;
+  /* Fade the bottom edge so the list scrolls "into" the glass */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+/* An empty list takes no space, so the empty-state message can centre */
+.history__list:empty {
+  display: none;
+}
+
+/* --- History cards ---
+   Each <li> holds the card (restore) and a small delete button placed
+   over its bottom-left corner. */
+.history__list li {
+  position: relative;
+}
+
+.history__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 14px 11px;
+  border: 1px solid var(--entry-border);
+  border-radius: 16px;
+  background: var(--entry-bg);
+  text-align: right;
+  cursor: pointer;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12);
+  transition:
+    transform 0.3s var(--ease-spring),
+    border-color 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.history__expression {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.history__result {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--entry-result);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Date, time and DEG/RAD, in a small line across the top of the card */
+.history__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  margin-bottom: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history__time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history__time::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--gradient-neon);
+  box-shadow: 0 0 6px rgba(var(--rgb-purple), 0.8);
+  vertical-align: 1px;
+}
+
+.history__unit {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid rgba(var(--rgb-cyan), 0.4);
+  border-radius: 999px;
+  color: var(--color-cyan);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="light"] .history__unit {
+  color: #0a78bd;
+}
+
+/* Hover: the card rises off the glass, its edge lights up in neon, and a
+   soft gradient sweeps in. Only transform/opacity/colours change. */
+@media (hover: hover) {
+  .history__item:hover {
+    transform: translateY(-3px);
+    border-color: rgba(var(--rgb-purple), 0.55);
+    background:
+      linear-gradient(120deg, rgba(var(--rgb-purple), 0.14), rgba(var(--rgb-cyan), 0.07)),
+      var(--entry-bg);
+    box-shadow:
+      0 12px 24px -12px rgba(var(--rgb-purple), 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+}
+
+.history__item:active {
+  transform: translateY(1px);
+  transition-duration: 0.06s;
+}
+
+.history__item:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+}
+
+/* Delete button: appears when you hover or focus the card */
+.history__delete {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.2s ease, transform 0.3s var(--ease-spring), color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.history__delete .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.history__list li:hover .history__delete,
+.history__list li:focus-within .history__delete {
+  opacity: 1;
+  transform: none;
+}
+
+/* Lift the delete button along with the hovered card */
+@media (hover: hover) {
+  .history__list li:hover .history__delete {
+    transform: translateY(-3px);
+  }
+}
+
+.history__delete:hover,
+.history__delete:focus-visible {
+  color: var(--color-danger);
+  border-color: rgba(var(--rgb-pink), 0.45);
+  background: rgba(var(--rgb-pink), 0.12);
+  outline: none;
+}
+
+/* Touch screens have no hover: keep the delete button visible */
+@media (hover: none) {
+  .history__delete {
+    opacity: 0.75;
+    transform: none;
+  }
+}
+
+/* The newest entry slides in with a short glow */
+.history__list li.is-new .history__item {
+  animation: entry-in 0.6s var(--ease-out);
+}
+
+/* A restored card flashes once, so you see which one you picked */
+.history__item.is-restored {
+  animation: card-restored 0.7s var(--ease-out);
+}
+
+@keyframes card-restored {
+  0%   { box-shadow: 0 0 0 0 rgba(var(--rgb-cyan), 0.7); border-color: rgba(var(--rgb-cyan), 0.9); }
+  100% { box-shadow: 0 0 0 10px rgba(var(--rgb-cyan), 0); }
+}
+
+/* A deleted card slides out and folds its space away. "grid-template-rows"
+   from 1fr to 0fr closes the gap smoothly, like the scientific keypad. */
+.history__list li.is-removing {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: card-remove 0.38s var(--ease-out) forwards;
+  pointer-events: none;
+}
+
+.history__list li.is-removing > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.history__list li.is-removing .history__delete {
+  display: none;
+}
+
+@keyframes card-remove {
+  40%  { opacity: 0; transform: translateX(24px) scale(0.96); grid-template-rows: 1fr; margin-bottom: 0; }
+  100% { opacity: 0; transform: translateX(24px) scale(0.96); grid-template-rows: 0fr; margin-bottom: -8px; }
+}
+
+
+/* ----- 12. Animations and theme transition -----
+   Only "transform" and "opacity" are animated where possible: the browser
+   can do those on the graphics card without recalculating the layout,
+   so they stay smooth. */
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(var(--float-distance)); }
+}
+
+@keyframes shadow-breathe {
+  0%, 100% { transform: scale(1);    opacity: var(--ambient-alpha); }
+  50%      { transform: scale(0.9);  opacity: calc(0.7 * var(--ambient-alpha)); }
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: calc(0.8 * var(--ambient-alpha)); }
+  50%      { opacity: var(--ambient-alpha); }
+}
+
+@keyframes drift {
+  from { transform: translate(0, 0) scale(1); }
+  to   { transform: translate(8vmax, 6vmax) scale(1.15); }
+}
+
+/* Played when a result appears */
+@keyframes result-pop {
+  0%   { transform: translateY(10px) scale(0.94); opacity: 0.2; filter: blur(3px); }
+  60%  { transform: translateY(-2px) scale(1.02); opacity: 1; filter: blur(0); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Played when an error appears */
+@keyframes error-shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-7px); }
+  40%      { transform: translateX(6px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(2px); }
+}
+
+@keyframes bar-flash {
+  0%   { opacity: 1; transform: scaleX(0.4); box-shadow: 0 0 22px 3px rgba(var(--rgb-purple), 0.9); }
+  100% { opacity: 0.55; transform: scaleX(1); }
+}
+
+@keyframes entry-in {
+  from { opacity: 0; transform: translateY(-12px) scale(0.97); border-color: rgba(var(--rgb-purple), 0.8); }
+  to   { opacity: 1; transform: none; }
+}
+
+.display__value.animate-result {
+  animation: result-pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  transform-origin: right center;
+}
+
+.display__value.animate-error {
+  animation: error-shake 0.4s ease;
+}
+
+/* Theme switch: the browser takes a picture of the old page (old) and
+   shows the new page (new) growing in a circle from the theme button.
+   --reveal-x / --reveal-y are set by JavaScript. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 0.75s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0%)); }
+  to   { clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0%)); }
+}
+
+
+/* ----- 13. Responsive design ----- */
+
+/* Tablets and up: a little more room */
+@media (min-width: 768px) {
+  :root {
+    --calc-width: 420px;
+  }
+}
+
+/* Wide screens: history beside the calculator, and the scientific keys
+   slide out as two extra COLUMNS on the left (instead of rows on top),
+   so the calculator gets wider, not taller. */
+@media (min-width: 1100px) and (min-height: 600px) {
+  :root {
+    /* Science keys are a little narrower than the main keys (80px), so
+       4 extra columns plus the history still fit a 1100px-wide window */
+    --science-col: 66px;
+    --science-width: calc(4 * var(--science-col) + 3 * var(--key-gap));
+  }
+
+  .app {
+    grid-template-columns: auto 300px;
+    justify-content: center;
+    align-items: stretch;
+    gap: clamp(40px, 4vw, 64px);
+  }
+
+  .float {
+    align-self: center;
+  }
+
+  .app.is-scientific .float {
+    width: calc(var(--calc-width) + var(--science-width) + var(--key-gap));
+  }
+
+  /* Rows become columns */
+  .keys,
+  .app.is-scientific .keys {
+    grid-template-rows: auto;
+    row-gap: 0;
+  }
+
+  .keys {
+    grid-template-columns: 0px minmax(0, 1fr);
+    column-gap: 0px;
+  }
+
+  .app.is-scientific .keys {
+    grid-template-columns: var(--science-width) minmax(0, 1fr);
+    column-gap: var(--key-gap);
+  }
+
+  .scientific {
+    transform: translateX(-12px) scale(0.98);
+  }
+
+  /* 4 columns of 5: "column" flow fills top-to-bottom first, so each
+     group of 5 keys in the HTML becomes one column */
+  .scientific__inner {
+    width: var(--science-width);
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, var(--key-height));
+    grid-auto-flow: column;
+    gap: var(--key-gap);
+    padding-bottom: 0;
+  }
+
+  /* Same height as the main keys, so the rows line up */
+  .scientific .key {
+    height: var(--key-height);
+    --depth: 7px;
+    border-radius: var(--key-radius);
+  }
+
+  /* The display keeps its size: the calculator only gets wider */
+  .app.is-scientific .display {
+    min-height: clamp(122px, 19dvh, 156px);
+  }
+
+  /* "contain: size" means the panel's content does not make the row taller:
+     it simply takes the calculator's height and scrolls inside. */
+  .history {
+    width: 300px;
+    contain: size;
+  }
+
+  .history__list {
+    flex: 1;
+    max-height: none;
+  }
+}
+
+/* Touch screens: no mouse tilt, so keep the float gentler. A key that
+   drifts under your thumb feels imprecise. */
+@media (pointer: coarse) {
+  :root {
+    --float-distance: -4px;
+  }
+}
+
+/* Small phones: tighter spacing, smaller corners */
+@media (max-width: 380px) {
+  :root {
+    --calc-radius: 26px;
+    --key-radius: 16px;
+    --key-gap: 10px;
+  }
+
+  .key {
+    --depth: 6px;
+  }
+
+  .display {
+    border-radius: 18px;
+    padding: 42px 16px 14px;
+  }
+
+  .controls {
+    gap: 6px;
+  }
+
+  .control--mode {
+    padding: 0 10px;
+  }
+}
+
+/* Short screens (many laptops are about 640–700px tall inside the
+   browser): a more compact display and keys, so nothing needs scrolling */
+@media (max-height: 700px) {
+  :root {
+    --key-height: clamp(44px, 7.9dvh, 70px);
+  }
+
+  .display,
+  .app.is-scientific .display {
+    min-height: 100px;
+    margin-bottom: 14px;
+    padding: 38px 18px 12px;
+  }
+
+  .display__value {
+    font-size: clamp(34px, 10vw, 46px);
+  }
+
+  .calculator__header {
+    margin-bottom: 10px;
+  }
+
+  .floor-shadow {
+    display: none;
+  }
+}
+
+/* Scientific mode on phones and narrow windows (every layout except the
+   wide one above and the landscape phone one below): 9 rows of keys,
+   5 main + 4 science, must fit the screen height. So the key height is
+   worked out from it:
+     space for keys = screen height − header, display and gaps
+     each main key = 1 share, each science key = 0.8 share: 5 + 4 × 0.8 = 8.2
+   --science-key-height is set again here because a variable built from
+   another one is calculated where it is DECLARED (on :root), so it would
+   not follow the new --key-height otherwise. */
+@media not all and (min-width: 1100px) and (min-height: 600px) {
+  .app.is-scientific {
+    /* Header + display + gaps + page padding. Measured in the browser:
+       it grows with the screen height, because the display and paddings
+       do too. Includes about 25px of safety margin. */
+    --sci-overhead: calc(178px + 23dvh);
+    --key-height: clamp(33px, calc((100dvh - var(--sci-overhead)) / 8.2), 64px);
+    --science-key-height: calc(var(--key-height) * 0.8);
+  }
+
+  .app.is-scientific .display {
+    min-height: clamp(76px, 11dvh, 120px);
+  }
+}
+
+/* From 768px wide the calculator has more padding and bigger gaps */
+@media (min-width: 768px) and (not ((min-width: 1100px) and (min-height: 600px))) {
+  .app.is-scientific {
+    --sci-overhead: calc(240px + 24dvh);
+  }
+}
+
+/* Very small phones: smaller gaps and display so the keys stay usable */
+@media (max-height: 600px) and (orientation: portrait) {
+  .app.is-scientific {
+    --key-gap: 7px;
+    --sci-overhead: 294px;
+  }
+
+  .app.is-scientific .display {
+    min-height: 76px;
+    padding-top: 36px;
+  }
+}
+
+/* Phones in landscape: a portrait calculator would not fit, so put the
+   display on the left and the keys on the right. The key height is
+   worked out from the screen height so all 5 rows always fit. */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root {
+    --calc-width: min(100%, 720px);
+    --calc-pad: 14px;
+    --key-gap: 8px;
+    --key-radius: 14px;
+  }
+
+  /* Here science keys sit BESIDE the main keys, so both share one height
+     and the rule above for 9 stacked rows does not apply */
+  :root,
+  .app.is-scientific {
+    --key-height: clamp(34px, calc((100dvh - 150px) / 5), 56px);
+  }
+
+  .stage {
+    padding-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom));
+  }
+
+  .calculator {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    grid-template-rows: auto 1fr;
+    column-gap: 16px;
+    transition: transform 0.6s var(--ease-out), grid-template-columns 0.55s var(--ease-out);
+  }
+
+  /* Scientific mode: the display column gives up space for the keys */
+  .app.is-scientific .calculator {
+    grid-template-columns: 0.42fr 2fr;
+  }
+
+  .calculator__header {
+    grid-column: 1 / -1;
+    margin-bottom: 10px;
+  }
+
+  .display,
+  .app.is-scientific .display {
+    min-height: 0;
+    margin-bottom: 0;
+  }
+
+  /* Narrow but tall display: errors may use up to 5 short lines */
+  .display__value.is-error {
+    -webkit-line-clamp: 5;
+    line-clamp: 5;
+    font-size: 14px;
+  }
+
+  /* The display is narrow here: the DEG/RAD switch goes under Copy */
+  .angle-toggle {
+    top: 46px;
+    left: 12px;
+    right: auto;
+  }
+
+  .angle-toggle__unit {
+    padding: 0 6px;
+  }
+
+  /* Scientific keys as two columns on the left, like on desktop */
+  .keys,
+  .app.is-scientific .keys {
+    grid-template-rows: auto;
+    row-gap: 0;
+  }
+
+  .keys {
+    grid-template-columns: 0fr 1fr;
+    column-gap: 0px;
+  }
+
+  /* 4 science columns next to 4 main columns: 1fr each, equal key widths */
+  .app.is-scientific .keys {
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--key-gap);
+  }
+
+  .scientific__inner {
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(5, var(--key-height));
+    grid-auto-flow: column; /* each group of 5 becomes a column */
+    gap: var(--key-gap);
+    padding-bottom: 0;
+  }
+
+  .scientific .key {
+    height: var(--key-height);
+  }
+
+  .key {
+    --depth: 5px;
+    font-size: 18px;
+  }
+}
+
+
+/* ----- 13b. Finishing: feedback, touch targets, accessibility ----- */
+
+/* The panel can receive focus from JavaScript (after "Delete all"), but
+   it is not a control: no focus ring */
+.history:focus {
+  outline: none;
+}
+
+/* Every small button answers a press, not only the calculator keys */
+.copy-button:active:not(:disabled),
+.angle-toggle:active,
+.history__action:active:not(:disabled),
+.history__button:active,
+.history__menu-item:active {
+  transform: scale(0.94);
+  transition-duration: 0.06s;
+}
+
+.history__delete:active {
+  transform: scale(0.88);
+  transition-duration: 0.06s;
+}
+
+/* Touch screens: fingers need bigger targets than a mouse pointer.
+   (WCAG asks for at least 24px; phone guidelines recommend about 44px.) */
+@media (pointer: coarse) {
+  .control {
+    height: 38px;
+    min-width: 38px;
+  }
+
+  .control--icon {
+    width: 38px;
+  }
+
+  .history__action {
+    width: 40px;
+    height: 40px;
+  }
+
+  .history__delete {
+    width: 36px;
+    height: 36px;
+    bottom: 6px;
+    left: 6px;
+  }
+
+  .copy-button {
+    height: 30px;
+  }
+
+  /* The pill can't grow taller (it would cover the expression line), so
+     an invisible area around each unit catches the finger instead */
+  .angle-toggle__unit {
+    position: relative;
+    padding: 0 10px;
+  }
+
+  .angle-toggle__unit::after {
+    content: "";
+    position: absolute;
+    inset: -8px -2px;
+  }
+
+  .history__menu-item {
+    padding-block: 12px;
+  }
+}
+
+/* Text for screen readers only: hidden on screen, still read aloud.
+   Used for the status announcer (#announcer). */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Empty history: three small hints of what the panel can do */
+.history__empty-hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.history__empty-hints li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--entry-border);
+  border-radius: 999px;
+  background: var(--entry-bg);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.history__empty-hints li::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gradient-neon);
+}
+
+
+/* ----- 14. Reduced motion -----
+   Some people get dizzy from motion and turn it off in their system
+   settings. We respect that choice: the symbols stay as a still 3D
+   picture, particles are hidden, and nothing moves on its own. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .particle {
+    display: none;
+  }
+}
